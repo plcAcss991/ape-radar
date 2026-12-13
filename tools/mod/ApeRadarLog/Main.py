@@ -79,6 +79,10 @@ class Live(object):
 		self.ammoOut = {}       # ammo type -> [damage, hits]   (my shells and torpedoes)
 		self.ammoIn = {}
 		self.rib = {}           # ribbon id -> count
+		self.shotOut = {}       # victim pid -> damage of my shells / torpedoes (shell events)
+		self.shotIn = {}        # attacker pid -> damage of its shells / torpedoes to me
+		self.oth = {'out': {}, 'in': {}}   # pid -> {'fire': x, 'flood': x, 'other': x}: damage without a shell event, by the state of the damaged ship
+		self.snaps = []         # last few seconds: (my dealt per victim, received per attacker, burning / flooding flags) for the delayed sorting
 		self.hp = {}            # player id -> [health, max health, time seen]
 		self.mine = {}          # my health, max, burning, flooding
 		self.ok = True
@@ -159,6 +163,14 @@ class Live(object):
 			box = self.ammoIn if victimId == self.myVeh else self.ammoOut if shooterId == self.myVeh else None
 			if box is None:
 				return
+			if box is self.ammoOut:
+				v = self.pid(victimId)
+				if v is not None:
+					self.shotOut[v] = self.shotOut.get(v, 0) + damage
+			else:
+				a = self.pid(shooterId)
+				if a is not None:
+					self.shotIn[a] = self.shotIn.get(a, 0) + damage
 			c = box.setdefault(str(kind), [0, 0])
 			c[0] += damage
 			c[1] += 1
@@ -205,10 +217,46 @@ class Live(object):
 		except:
 			pass
 
+	# damage that came without a shell event (fire, flooding, planes, ramming...), sorted by the state of the damaged ship.
+	# Done two seconds late, so the shell events of that moment have surely arrived.
+	def _flags(self, pid):
+		try:
+			veh = self.pl[pid][2]
+			return (bool(battle.isVehicleBurning(veh)), bool(battle.isVehicleFlooding(veh)))
+		except:
+			return (False, False)
+
+	def sort_other(self, final=False):
+		try:
+			me = self.me
+			if me is None:
+				return
+			outT = dict(self.dmg.get(me, {}))
+			inT = dict((a, t.get(me, 0)) for a, t in self.dmg.items() if t.get(me, 0) > 0)
+			fl = dict((v, self._flags(v)) for v in outT)
+			fl[me] = self._flags(me)
+			self.snaps.append((outT, inT, fl))
+			self.snaps = self.snaps[-3:]
+			S = self.snaps[-1] if final else (self.snaps[0] if len(self.snaps) >= 3 else None)
+			if S is None:
+				return
+			o, i, f = S
+			for side, tot, shot in (('out', o, self.shotOut), ('in', i, self.shotIn)):
+				for k, x in tot.items():
+					box = self.oth[side].setdefault(k, {})
+					rest = x - shot.get(k, 0) - sum(box.values())
+					if rest > 1:
+						b, w = f.get(k if side == 'out' else me, (False, False))
+						key = 'fire' if b else 'flood' if w else 'other'
+						box[key] = box.get(key, 0) + rest
+		except Exception as e:
+			_log('other ' + repr(e))
+
 	def write(self, *args, **kw):
 		try:
 			self.players()
 			self.ships()
+			self.sort_other(final=self.ended is not None)
 			out = {
 				'v': 2, 't': _now(), 'start': self.start, 'ended': self.ended,
 				'me': self.me, 'team': self.myTeam, 'mine': self.mine,
@@ -217,6 +265,7 @@ class Live(object):
 				'out': dict((k, [int(v[0]), v[1]]) for k, v in self.ammoOut.items()),
 				'in': dict((k, [int(v[0]), v[1]]) for k, v in self.ammoIn.items()),
 				'rib': self.rib,
+				'oth': dict((side, dict((str(k), dict((kk, int(vv)) for kk, vv in b.items())) for k, b in t.items())) for side, t in self.oth.items()),
 				'hp': dict((str(k), v) for k, v in self.hp.items()),
 			}
 			with open(LIVE, 'wb') as f:
