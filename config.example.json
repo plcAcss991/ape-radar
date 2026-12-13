@@ -1,0 +1,11 @@
+{
+ "app_id": "",
+ "realm": "asia",
+ "player": "",
+ "account_id": null,
+ "game_dir": "",
+ "replay_dirs": [],
+ "ratings_url": "",
+ "port": 8765,
+ "auto_update_on_start": false
+}

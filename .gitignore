@@ -1,0 +1,13 @@
+config.json
+data/*
+!data/lang.js
+!data/wg_names.js
+!data/server_ships.json
+!data/badge_lines.json
+!data/ship_changes.json
+tools/wtk/*.exe
+tools/wtk/constants_*
+__pycache__/
+dist/
+build/
+*.spec
