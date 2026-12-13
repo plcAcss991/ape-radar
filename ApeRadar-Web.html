@@ -2556,6 +2556,12 @@ async function readLive(){
 }
 setInterval(() => { if (currentPage === "radar") readLive(); }, 1500);
 const LIVE_AMMO = {AP: "AP", HE: "HE", CS: "SAP", torpedo: "TORPEDO", bomb: "BOMB", skip: "SKIP BOMB", rocket: "ROCKET", depthcharge: "DEPTH CHARGE", seaMine: "MINE", mine: "MINE"};
+const LIVE_RIBN = {0: ["main_caliber", 0, "HITS"], 1: ["torpedo", 0, "TORPEDO HITS"], 2: ["bomb", 0, "BOMB HITS"], 3: ["plane", 0, "PLANES SHOT DOWN"], 4: ["crit", 0, "CRITS"], 5: ["frag", 0, "KILLS"], 6: ["burn", 0, "FIRES"], 7: ["flood", 0, "FLOODS"], 8: ["citadel", 0, "CITADELS"],
+  9: ["base_defense", 0, "DEFENDED"], 10: ["base_capture", 0, "CAPTURED"], 11: ["base_capture_assist", 0, "CAPTURE ASSIST"], 12: ["suppressed", 0, "SUPPRESSED"], 13: ["secondary_caliber", 0, "SECONDARY"],
+  14: ["main_caliber_over_penetration", 1, "OVERPENS"], 15: ["main_caliber_penetration", 1, "PENS"], 16: ["main_caliber_no_penetration", 1, "SHATTERS"], 17: ["main_caliber_ricochet", 1, "RICOCHETS"],
+  18: ["building_kill", 0, "BUILDINGS"], 19: ["detected", 0, "SPOTTED"], 20: ["bomb_over_penetration", 1, "BOMB OVERPENS"], 21: ["bomb_penetration", 1, "BOMB PENS"], 22: ["bomb_no_penetration", 1, "BOMB SHATTERS"], 23: ["bomb_ricochet", 1, "BOMB RICOCHETS"],
+  24: ["rocket", 0, "ROCKET HITS"], 25: ["rocket_penetration", 1, "ROCKET PENS"], 26: ["rocket_no_penetration", 1, "ROCKET SHATTERS"], 27: ["splane", 0, "SPOTTER PLANES"], 28: ["bulge", 1, "TORPEDO BULGE HITS"],
+  29: ["bomb_bulge", 1, "BOMB BULGE HITS"], 30: ["rocket_bulge", 1, "ROCKET BULGE HITS"], 31: ["dbomb", 0, "DEPTH CHARGE HITS"], 32: ["acoustic_hit", 0, "ACOUSTIC HITS"]};   // game RibbonType ids (2026-12-14)
 const LIVE_RIB = [["0", "HITS"], ["8", "CITADELS"], ["15", "PENS"], ["14", "OVERPENS"], ["1", "TORPEDOES"], ["13", "SECONDARY"], ["6", "FIRES"], ["7", "FLOODS"], ["4", "CRITS"], ["5", "KILLS"], ["19", "SPOTTED"]];
 function liveOrd(r){   // position in the team tables (sortPlayers) for a live row [name, team, ?, shipId, alive]
   if (!BATTLE) return 999; const L = sortPlayers(BATTLE.players), i = L.findIndex(p => p.name === r[0]);
@@ -2579,21 +2585,38 @@ function renderLive(){
   const kinds = [...new Set(Object.keys(L.out || {}).concat(Object.keys(L.in || {})))], so = Object.values(L.out || {}).reduce((a, v) => a + v[0], 0), si_ = Object.values(L.in || {}).reduce((a, v) => a + v[0], 0);
   const arow = (lab, o, i) => `<tr><td class="l"><span>${lab}</span></td><td>${o ? n(o[0]) : "—"}</td><td>${o && o[1] != null ? o[1] : ""}</td><td class="sep">${i ? n(i[0]) : "—"}</td><td>${i && i[1] != null ? i[1] : ""}</td></tr>`;
   const arows = kinds.map(k => arow(LIVE_AMMO[k] || k, (L.out || {})[k], (L.in || {})[k])).join("") + arow("OTHER (FIRE, FLOODING, PLANES…)", myD - so > 0 ? [myD - so] : null, myR - si_ > 0 ? [myR - si_] : null);
-  const rib = LIVE_RIB.filter(([k]) => (L.rib || {})[k]).map(([k, l]) => `<span style="display:inline-block;padding:1px 7px;margin:0 4px 3px 0;border-radius:3px;background:var(--bg2,#EEF0F2);font-size:12px"><span>${l}</span> <b>${L.rib[k]}</b></span>`).join("");
   const side = ally => { const R = Object.entries(PL).filter(([pid, r]) => (r[1] === L.team) === ally).map(([pid, r]) => ({pid, r, d: dealt(pid), g: got(pid), h: (L.hp || {})[pid]})).sort((a, b) => liveOrd(a.r) - liveOrd(b.r) || b.d - a.d);
     const tot = R.reduce((a, x) => a + x.d, 0), alive = R.filter(x => x.r[4] !== false).length;
     return `<div style="flex:1 1 380px;min-width:0;overflow-x:auto"><div style="font-family:var(--hud);font-weight:700;font-size:13px;margin:0 0 4px;color:var(${ally ? "--ally" : "--enemy"})">${ally ? "<span>ALLIES</span>" : "<span>ENEMIES</span>"} · <span>ALIVE</span> ${alive}/${R.length} · <span>DAMAGE</span> ${n(tot)}</div>
       <table class="ptbl svt" style="margin:0"><thead><tr><th class="l">PLAYER · SHIP</th><th>DEALT</th><th>TAKEN</th><th>HP</th></tr></thead><tbody>${R.map(x => { const dead = x.r[4] === false, hp = x.h && x.h[1] ? `<span title="${n(x.h[0])} / ${n(x.h[1])}">${Math.round(Math.max(0, x.h[0]) / x.h[1] * 100)}%</span>` : "—";
         return `<tr style="${dead ? "opacity:.45" : ""}${x.pid === me ? ";font-weight:700" : ""}"><td class="l" style="max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${dead ? "✕ " : ""}${S.hideNames && x.pid !== me ? "" : esc(x.r[0] || "?") + " · "}${shipOf(x.pid, x.r)}</td><td>${n(x.d)}</td><td>${n(x.g)}</td><td>${dead ? "0" : hp}</td></tr>`; }).join("")}</tbody></table></div>`; };
+  // ribbons as the game shows them (picture + count; text when the picture is missing), main ribbons first, then the sub-ribbons
+  const T_ = s => window.APE_LANG && S.lang !== "en" ? APE_LANG.tr(s) : s, RB = L.rib || {};
+  const ribI = (k, c) => { const [nm, sub, lab] = LIVE_RIBN[k] || ["", 0, "#" + k], src = sub ? `${WA}/ribbons/subribbons/subribbon_${nm}.png` : `${WA}/ribbons/ribbon_${nm}.png`;
+    return `<span class="rbi${sub ? " sub" : ""}" data-tip="${esc(T_(lab))}"><img src="${src}" alt="${esc(T_(lab))}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:this.alt,className:'small'}))"><b>×${c}</b></span>`; };
+  const rkeys = Object.keys(RB).filter(k => RB[k] > 0).sort((x, y) => ((LIVE_RIBN[x] || [0, 0])[1] - (LIVE_RIBN[y] || [0, 0])[1]) || (+x - +y));
+  const ribM = rkeys.filter(k => !(LIVE_RIBN[k] || [0, 0])[1]).map(k => ribI(k, RB[k])).join(""), ribS = rkeys.filter(k => (LIVE_RIBN[k] || [0, 0])[1]).map(k => ribI(k, RB[k])).join("");
+  // my fight with each ship: what I dealt to it and what it dealt to me, its health now
+  const mine = D[me] || {}, foes = Object.entries(PL).filter(([pid]) => pid !== me).map(([pid, r]) => ({pid, r, o: mine[pid] || 0, i: (D[pid] || {})[me] || 0, h: (L.hp || {})[pid]}))
+    .filter(x => x.o || x.i).sort((a, b) => (b.o + b.i) - (a.o + a.i));
+  const tile = x => { const bp = byName[x.r[0]], sid = x.r[3] || (bp && bp.shipId), si = sid ? SHIPS[String(sid)] : null, dead = x.r[4] === false, ally = x.r[1] === L.team;
+    const hp = dead ? "✕" : x.h && x.h[1] ? Math.round(Math.max(0, x.h[0]) / x.h[1] * 100) + "%" : "";
+    return `<div class="bt ${ally ? "al" : "en"}" style="${dead ? "opacity:.6" : ""}"><div class="btname">${si ? `${flagImg(si.nation)}${ROMAN[si.tier] || ""} ${esc(shipName(si, sid))}` : ""}${hp ? `<span class="small" style="float:right;font-weight:400">${hp}</span>` : ""}</div><div class="btpl">${S.hideNames ? "" : esc(x.r[0] || "?")}</div>
+      <div class="btnums">${x.o ? `<span class="btv d"><i><span>DEALT</span></i><b>${n(x.o)}</b></span>` : ""}${x.i ? `<span class="btv r"><i><span>TAKEN</span></i><b>${n(x.i)}</b></span>` : ""}</div></div>`; };
+  const hits = Object.values(L.out || {}).reduce((a, v) => a + (v[1] || 0), 0), teamD = Object.entries(PL).filter(([, r]) => r[1] === L.team).reduce((a, [pid]) => a + dealt(pid), 0);
+  const kills = RB[5] || 0, spots = RB[19] || 0;
+  const kv = (lab, v) => `<span style="white-space:nowrap"><span class="small">${lab}</span> <b>${v}</b></span>`;
+  const arows2 = kinds.map(k => { const o = (L.out || {})[k], i = (L.in || {})[k];
+    return `<tr><td class="l"><span>${LIVE_AMMO[k] || k}</span></td><td>${o ? n(o[0]) : "—"}</td><td>${o && o[1] != null ? o[1] : ""}</td><td>${o && o[1] ? n(o[0] / o[1]) : ""}</td><td class="sep">${i ? n(i[0]) : "—"}</td><td>${i && i[1] != null ? i[1] : ""}</td><td>${i && i[1] ? n(i[0] / i[1]) : ""}</td></tr>`; }).join("")
+    + `<tr><td class="l" title="${esc(T_("OTHER (FIRE, FLOODING, PLANES…)"))}"><span>OTHER</span></td><td>${myD - so > 0 ? n(myD - so) : "—"}</td><td></td><td></td><td class="sep">${myR - si_ > 0 ? n(myR - si_) : "—"}</td><td></td><td></td></tr>`;
   el.innerHTML = `<div class="pcard" style="margin:0 0 10px"><h3>LIVE <span class="sub">${L.ended ? "<span>battle over</span>" : "<span>in battle · from the ApeRadarLog mod</span>"} · ${clock}</span></h3>
-    <div>
-      <div>
-        <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;margin:0 0 6px"><span><span>DAMAGE DEALT</span> <b style="font-size:20px">${n(myD)}</b></span><span><span>DAMAGE TAKEN</span> <b style="font-size:20px">${n(myR)}</b></span>${M.burn ? '<b style="color:#D7261E"><span>ON FIRE</span></b>' : ""}${M.flood ? '<b style="color:#1F6FD7"><span>FLOODING</span></b>' : ""}</div>
-        ${hpPct != null ? `<div style="height:10px;background:var(--line,#DDE1E5);border-radius:5px;overflow:hidden;margin:0 0 4px"><i style="display:block;height:100%;width:${hpPct.toFixed(1)}%;background:${hpPct > 50 ? "#318000" : hpPct > 25 ? "#E8A400" : "#D7261E"}"></i></div><div class="small" style="margin:0 0 8px">HP ${n(M.hp)} / ${n(M.max)}${M.regen ? ` · <span>can heal back</span> ${n(M.regen)}` : ""}</div>` : ""}
-        <table class="ptbl svt" style="margin:0"><thead><tr><th class="l"></th><th>DEALT</th><th>HITS</th><th class="sep">TAKEN</th><th>HITS</th></tr></thead><tbody>${arows}</tbody></table>
-        ${rib ? `<div class="svql" style="margin:6px 0 0"><span><b>RIBBONS</b></span>${rib}</div>` : ""}
-      </div>
-    </div></div>`;
+    <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;margin:0 0 6px"><span><span>DAMAGE DEALT</span> <b style="font-size:20px">${n(myD)}</b></span><span><span>DAMAGE TAKEN</span> <b style="font-size:20px">${n(myR)}</b></span>${M.burn ? '<b style="color:#D7261E"><span>ON FIRE</span></b>' : ""}${M.flood ? '<b style="color:#1F6FD7"><span>FLOODING</span></b>' : ""}</div>
+    <div style="display:flex;gap:6px 16px;flex-wrap:wrap;margin:0 0 8px">${kv(T_("KILLS"), kills)}${kv(T_("SHELL HITS"), hits)}${kv(T_("SHARE OF TEAM DAMAGE"), teamD ? Math.round(myD / teamD * 100) + "%" : "—")}${kv(T_("SPOTTED"), spots)}${RB[8] ? kv(T_("CITADELS"), RB[8]) : ""}${RB[6] ? kv(T_("FIRES"), RB[6]) : ""}${RB[7] ? kv(T_("FLOODS"), RB[7]) : ""}</div>
+    ${hpPct != null ? `<div style="height:10px;background:var(--line,#DDE1E5);border-radius:5px;overflow:hidden;margin:0 0 4px"><i style="display:block;height:100%;width:${hpPct.toFixed(1)}%;background:${hpPct > 50 ? "#318000" : hpPct > 25 ? "#E8A400" : "#D7261E"}"></i></div><div class="small" style="margin:0 0 8px">HP ${n(M.hp)} / ${n(M.max)} (${Math.round(hpPct)}%)${M.regen ? ` · <span>can heal back</span> ${n(M.regen)}` : ""}</div>` : ""}
+    <div style="overflow-x:auto"><table class="ptbl svt" style="margin:0"><thead><tr><th class="l"></th><th>DEALT</th><th>HITS</th><th>PER HIT</th><th class="sep">TAKEN</th><th>HITS</th><th>PER HIT</th></tr></thead><tbody>${arows2}</tbody></table></div>
+    <div class="pdet" style="margin:6px 0 0;padding:0;border:0;background:none">${foes.length ? `<div class="bh tg" style="margin-top:8px"><span>BY SHIP</span><b></b></div><div class="btiles">${foes.map(tile).join("")}</div>` : ""}
+    ${ribM || ribS ? `<div class="bh tg"><span>RIBBONS</span><b></b></div><div class="ribs">${ribM ? `<div class="ribrow" style="flex-wrap:wrap">${ribM}</div>` : ""}${ribS ? `<div class="ribrow sub" style="flex-wrap:wrap">${ribS}</div>` : ""}</div>` : ""}</div>
+    </div>`;
   if (elT) elT.innerHTML = `<div class="pcard" style="margin:0 0 10px"><div style="display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-start">${side(true)}${side(false)}</div>
     <p class="pnote" style="margin:6px 0 0">Damage of every player counts all damage types. HP is the last value seen: enemies out of sight keep the value from when they were last spotted.</p></div>`;
 }
