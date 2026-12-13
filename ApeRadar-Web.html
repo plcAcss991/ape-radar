@@ -2600,9 +2600,9 @@ function renderLive(){
   const mine = D[me] || {}, foes = Object.entries(PL).filter(([pid]) => pid !== me).map(([pid, r]) => ({pid, r, o: mine[pid] || 0, i: (D[pid] || {})[me] || 0, h: (L.hp || {})[pid]}))
     .filter(x => x.o || x.i).sort((a, b) => (b.o + b.i) - (a.o + a.i));
   const tile = x => { const bp = byName[x.r[0]], sid = x.r[3] || (bp && bp.shipId), si = sid ? SHIPS[String(sid)] : null, dead = x.r[4] === false, ally = x.r[1] === L.team;
-    const hp = dead ? "✕" : x.h && x.h[1] ? Math.round(Math.max(0, x.h[0]) / x.h[1] * 100) + "%" : "";
-    return `<div class="bt ${ally ? "al" : "en"}" style="${dead ? "opacity:.6" : ""}"><div class="btname">${si ? `${flagImg(si.nation)}${ROMAN[si.tier] || ""} ${esc(shipName(si, sid))}` : ""}${hp ? `<span class="small" style="float:right;font-weight:400">${hp}</span>` : ""}</div><div class="btpl">${S.hideNames ? "" : esc(x.r[0] || "?")}</div>
-      <div class="btnums">${x.o ? `<span class="btv d"><i><span>DEALT</span></i><b>${n(x.o)}</b></span>` : ""}${x.i ? `<span class="btv r"><i><span>TAKEN</span></i><b>${n(x.i)}</b></span>` : ""}</div></div>`; };
+    const hp = dead ? "" : x.h && x.h[1] ? Math.round(Math.max(0, x.h[0]) / x.h[1] * 100) + "%" : "";
+    return `<div class="bt ${ally ? "al" : "en"}" style="${dead ? "opacity:.6" : ""}"><div class="btname">${si ? `${flagImg(si.nation)}${ROMAN[si.tier] || ""} ${esc(shipName(si, sid))}` : ""}</div><div class="btpl">${dead ? "✕ " : ""}${S.hideNames ? "" : esc(x.r[0] || "?")}</div>
+      <div class="btnums">${x.o ? `<span class="btv d"><i><span>DEALT</span></i><b>${n(x.o)}</b></span>` : ""}${x.i ? `<span class="btv r"><i><span>TAKEN</span></i><b>${n(x.i)}</b></span>` : ""}${hp ? `<span class="btv"><i>HP</i><b>${hp}</b></span>` : ""}</div></div>`; };
   const hits = Object.values(L.out || {}).reduce((a, v) => a + (v[1] || 0), 0), teamD = Object.entries(PL).filter(([, r]) => r[1] === L.team).reduce((a, [pid]) => a + dealt(pid), 0);
   const kills = RB[5] || 0, spots = RB[19] || 0;
   const kv = (lab, v) => `<span style="white-space:nowrap"><span class="small">${lab}</span> <b>${v}</b></span>`;
