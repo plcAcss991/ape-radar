@@ -1931,7 +1931,32 @@ async function openSetup(){
   };
 }
 document.addEventListener("click", e => { if (e.target.closest && e.target.closest(".hudup")){
-  if (LAUNCHER) launcherUpdate(); else toast("Start APE RADAR with the launcher (ApeRadar.exe or tools/launcher/aperadar.py) to read replays from here."); } });
+  if (LAUNCHER) launcherUpdate(); else fileUpdate(); } });
+// page opened as a file: ask the background minimap program (tools/ApeRadar-Minimap.ps1) to run the full update
+// (all players' damage/XP, builds, matchmaking), follow its status file, reload when done
+let FUT = 0;
+function fuShow(t){ document.querySelectorAll(".hudup").forEach(b => b.textContent = t); }
+async function fileUpdate(){
+  if (FUT){ toast("Update already running"); return; }
+  if (!dirHandle || (await dirHandle.queryPermission({mode: "readwrite"})) !== "granted"){ toast("Turn on folder watch (SETTINGS → RESUME) so the request can be saved"); return; }
+  const old = await mmReadJson("aperadar_update_status.json"), t0 = Date.now();
+  const fh = await dirHandle.getFileHandle("aperadar_update_request.json", {create: true});
+  const w = await fh.createWritable(); await w.write(JSON.stringify({at: t0})); await w.close();
+  fuShow("UPDATING…"); toast("Update requested");
+  const tick = async () => {
+    const st = await mmReadJson("aperadar_update_status.json");
+    const fresh = st && st.at * 1000 > t0 - 1000 && (!old || st.at !== old.at);
+    if (!fresh){
+      if (Date.now() - t0 > 20000){ FUT = 0; fuShow("UPDATE"); toast("No answer — start APE RADAR with ApeRadar.exe (or run the minimap renderer) to update"); return; }
+      FUT = setTimeout(tick, 2000); return;
+    }
+    if (st.running){ fuShow("UPDATING · " + String(st.step || "").toUpperCase()); FUT = setTimeout(tick, 2000); return; }
+    FUT = 0; fuShow("UPDATE");
+    if (st.error){ toast("Update failed: " + st.error); return; }
+    toast("Updated"); setTimeout(() => location.reload(), 800);
+  };
+  FUT = setTimeout(tick, 2000);
+}
 async function launcherUpdate(){
   if (!LAUNCHER) return; await lpost("/api/update");
   const el = $("#launcherMsg"), tick = async () => {
