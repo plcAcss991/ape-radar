@@ -3175,7 +3175,8 @@ function renderSumMM(){
   const el = $("#sumMM"), M = window.APE_BUILDS && window.APE_BUILDS.mm; if (!el) return; if (!M){ el.innerHTML = ""; return; }
   const p = v => v == null ? "—" : v.toFixed(1) + "%", g = v => v == null ? "—" : (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2), n = v => v == null ? "—" : v.toLocaleString("en-US");
   const cw = v => v == null ? "" : ` style="color:${v >= 62 ? "#318000" : v <= 45 ? "#D7261E" : "inherit"}"`;
-  const card = (k, sub, body) => `<div class="pcard ycard"><div class="yh"><span class="k">${k}</span></div>${sub ? `<div class="ys">${sub}</div>` : ""}${body}</div>`;
+  const smp = window.APE_BUILDS.demo ? `<span class="small" style="margin-left:8px;padding:0 6px;border-radius:3px;background:#FBE6C2;color:#8A5300" title="the author's replays: replaced by yours once you have read 100 or more of your own"><span>SAMPLE DATA</span></span>` : "";   // starter data of the public package
+  const card = (k, sub, body) => `<div class="pcard ycard"><div class="yh"><span class="k">${k}</span>${smp}</div>${sub ? `<div class="ys">${sub}</div>` : ""}${body}</div>`;
   const tb = (head, rows) => `<div style="overflow-x:auto"><table class="ymt" style="width:100%"><thead><tr>${head.map((h, i) => `<th${i ? "" : ' class="l"'}>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
   const T = M.total;
   const c1 = card("TEAM GAP: SOLO vs DIVISION", "team gap = average win rate of my team-mates − of the enemies · my win rate in each kind of battle", tb(["", "BATTLES", "AVG GAP", "≤ −3", "≥ +3", "WR ≤ −3", "WR MIDDLE", "WR ≥ +3"],
