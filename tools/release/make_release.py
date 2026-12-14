@@ -34,7 +34,7 @@ if '--with-ratings' in flags:
     put('data/server_ships.json')
     if os.path.exists(os.path.join(A, 'data', 'badge_lines.json')): put('data/badge_lines.json')   # census badge lines (per-ship aggregates), so build_builds.py keeps them after the user's own read
 if '--with-changes' in flags: put('data/ship_changes.json')
-for f in ('rpx.py', 'build_replay_import.py', 'build_player_wr.py', 'fill_noresult.py', 'build_brdetail.py', 'build_replay_stats.py', 'build_matchup.py',
+for f in ('extract_assets.py', 'rpx.py', 'build_replay_import.py', 'build_player_wr.py', 'fill_noresult.py', 'build_brdetail.py', 'build_replay_stats.py', 'build_matchup.py',
           'build_mm_stats.py', 'build_mm_fair.py', 'build_prebattle.py', 'build_ranked.py', 'build_player_ids.py', 'build_builds.py', 'launcher/aperadar.py', 'mod/ApeRadarLog/Main.py', 'release/make_release.py',
           'work/ship_names_en.json', 'work/clones.json', 'work/hybrid_ships.json', 'work/ship_premium.json'):
     put('tools/' + f)
@@ -137,12 +137,12 @@ MIT. Not affiliated with Wargaming.
 ''')
 # --with-demo: a starter data/builds.js so the SERVER page works before the first replay read. Only the parts about other players:
 # census ratings (srv), badge lines and builds / results of other players in my replays (ships without my own 'me' / 'mx'), replay stats (rps),
-# slot order and the per-quarter trend. Left out: my matchmaking (mm), my map results (maps), wows-numbers (strend, btl), wiki change logs (chg),
+# slot order, the per-quarter trend and my matchmaking statistics (mm: aggregates only, no names; the report's numbers). Left out: my map results (maps), wows-numbers (strend, btl), wiki change logs (chg),
 # shipbuilds.com (meta). build_builds.py overwrites it on the user's first read with 100+ battles.
 if '--with-demo' in flags and os.path.exists(os.path.join(A, 'data', 'builds.js')):
     _t = open(os.path.join(A, 'data', 'builds.js'), encoding='utf-8').read(); _B = json.loads(_t[_t.index('=') + 1:].rstrip().rstrip(';'))
     _S = {sid: {k: v for k, v in o.items() if k not in ('me', 'mx')} for sid, o in (_B.get('ships') or {}).items()}
-    _D = {k: _B[k] for k in ('at', 'battles', 'from', 'to', 'linesAt', 'linesN', 'slot', 'srv', 'rps', 'trend') if k in _B}
+    _D = {k: _B[k] for k in ('at', 'battles', 'from', 'to', 'linesAt', 'linesN', 'slot', 'srv', 'rps', 'trend', 'mm') if k in _B}
     _D.update({'demo': True, 'btl': {}, 'ships': {sid: o for sid, o in _S.items() if o}})
     put('data/builds.js', 'window.APE_BUILDS=' + json.dumps(_D, separators=(',', ':')) + ';\n')
 # leak check
