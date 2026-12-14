@@ -66,6 +66,13 @@ def pipeline():
     try:
         reps = [d for d in (CFG.get('replay_dirs') or []) if os.path.isdir(d)] or ([os.path.join(CFG['game_dir'], 'replays')] if CFG.get('game_dir') else [])
         if not reps: raise RuntimeError('no replay folder set')
+        g = CFG.get('game_dir')   # game pictures from the user's own install, once per game build (nothing from the game is shipped)
+        if g and os.path.isdir(os.path.join(g, 'bin')):
+            b = max((x for x in os.listdir(os.path.join(g, 'bin')) if x.isdigit()), key=int, default=None)
+            try: have = json.load(open(os.path.join(ROOT, 'data', 'wows', 'build.json'))).get('build')
+            except Exception: have = None
+            if b and b != have:
+                STATE['step'] = 'game pictures'; run('extract_assets.py', ROOT, g, env=env)
         steps = [('replays', 'build_replay_import.py', [reps[0], ROOT] + reps[1:]), ('players', 'build_player_wr.py', [ROOT]), ('team win rates', 'build_replay_import.py', [reps[0], ROOT] + reps[1:])]
         rs = os.path.join(T, 'wtk', 'replayshark.exe' if os.name == 'nt' else 'replayshark')
         if os.path.exists(rs) and CFG.get('game_dir'):
