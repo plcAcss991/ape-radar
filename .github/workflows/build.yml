@@ -8,7 +8,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
-      - run: pip install pyinstaller pycryptodome
+      - run: pip install pyinstaller pycryptodome numpy
       - name: wows-toolkit tools (MIT)
         shell: pwsh
         run: |
@@ -17,7 +17,8 @@ jobs:
           New-Item -ItemType Directory -Force tools/wtk, third_party/wows-toolkit | Out-Null
           Copy-Item wtk/replayshark.exe, wtk/minimap_renderer_cpu.exe tools/wtk/
           Copy-Item wtk/LICENSE, wtk/THIRD_PARTY_NOTICES.txt third_party/wows-toolkit/
-      - run: pyinstaller --onefile --name ApeRadar --hidden-import Crypto.Cipher.Blowfish --collect-submodules Crypto tools/launcher/aperadar.py
+      # the pipeline scripts run inside the exe (--run), so every module they import has to be bundled
+      - run: pyinstaller --onefile --name ApeRadar --hidden-import Crypto.Cipher.Blowfish --collect-submodules Crypto --hidden-import numpy --hidden-import calendar --hidden-import concurrent.futures --hidden-import datetime --hidden-import math --hidden-import multiprocessing.pool --hidden-import pickle --hidden-import random --hidden-import statistics --hidden-import zlib --hidden-import io --hidden-import csv tools/launcher/aperadar.py
       - run: |
           mkdir pkg\ApeRadar
           copy dist\ApeRadar.exe pkg\ApeRadar\
