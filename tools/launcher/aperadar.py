@@ -5,6 +5,8 @@ Nothing is sent anywhere except the official Wargaming API (with the user's own 
 import json, os, sys, threading, time, subprocess, glob, re, shutil, urllib.request, urllib.parse, webbrowser, runpy, string
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
+import multiprocessing
+multiprocessing.freeze_support()   # frozen exe: pool workers of the pipeline scripts start through this exe
 # frozen exe: "ApeRadar.exe --run script.py args..." runs one pipeline script with the bundled interpreter
 if len(sys.argv) > 2 and sys.argv[1] == '--run':
     script = sys.argv[2]; sys.argv = [script] + sys.argv[3:]; sys.path.insert(0, os.path.dirname(os.path.abspath(script)))
@@ -61,7 +63,7 @@ def run(script, *args, env=None):
     log('%s: %s' % (script, last[0][:200])); return p.returncode, (p.stdout or '')
 
 def pipeline():
-    STATE.update(running=True, error=None, log=[]); env = dict(os.environ, APE_APP_ID=CFG['app_id'], APE_REALM=CFG['realm'], APE_BUDGET='0', PYTHONIOENCODING='utf-8')
+    STATE.update(running=True, error=None, log=[]); env = dict(os.environ, APE_APP_ID=CFG['app_id'], APE_REALM=CFG['realm'], APE_BUDGET='0', PYTHONIOENCODING='utf-8', PYTHONUTF8='1')   # UTF-8 files on Chinese/Japanese Windows too
     if CFG.get('account_id'): env['APE_ACCOUNT_ID'] = str(CFG['account_id'])
     try:
         reps = [d for d in (CFG.get('replay_dirs') or []) if os.path.isdir(d)] or ([os.path.join(CFG['game_dir'], 'replays')] if CFG.get('game_dir') else [])
@@ -130,6 +132,24 @@ class H(SimpleHTTPRequestHandler):
             return s._j({'ok': True})
         if s.path == '/api/install-mod': return s._j(install_mod())
         s.send_error(404)
+
+def update_once(status_path):
+    """'--update <status.json>': one full update without the web server, for the page opened as a file.
+    The minimap watcher starts it when the page asks (game folder/aperadar_update_request.json); progress goes to status_path."""
+    def put(final=False):
+        try:
+            d = {'running': not final, 'step': STATE.get('step') or '', 'log': STATE.get('log', [])[-40:], 'error': STATE.get('error'), 'done_at': STATE.get('done_at'), 'at': time.time()}
+            with open(status_path + '.tmp', 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False)
+            os.replace(status_path + '.tmp', status_path)
+        except Exception: pass
+    STATE['running'] = True; put()
+    t = threading.Thread(target=pipeline, daemon=True); t.start()
+    while t.is_alive(): put(); t.join(2)
+    put(final=True)
+
+if __name__ == '__main__' and '--update' in sys.argv:
+    i = sys.argv.index('--update')
+    update_once(sys.argv[i + 1] if len(sys.argv) > i + 1 else os.path.join(ROOT, 'data', 'update_status.json')); sys.exit(0)
 
 if __name__ == '__main__':
     port = int(CFG.get('port') or 8765)
