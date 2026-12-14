@@ -9,7 +9,7 @@ import glob, json, os, re, shutil, struct, subprocess, sys, time
 from multiprocessing.pool import ThreadPool
 t0 = time.time()
 adir, game, rdirs = sys.argv[1], sys.argv[2], sys.argv[3:]
-budget = float(os.environ.get('APE_BUDGET', '150') or 150)
+budget = float(os.environ.get('APE_BUDGET', '150') or 150) or 3600   # 0 = no limit
 days = float(os.environ.get('APE_DAYS', '30') or 30)
 if os.name == 'nt':                                   # Windows: run tools/wtk/replayshark.exe in place
     binp = os.path.join(adir, 'tools', 'wtk', 'replayshark.exe')

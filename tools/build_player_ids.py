@@ -2,7 +2,7 @@
 Usage: python3 build_player_ids.py <ApeRadar_dir>   (env APE_APP_ID, APE_REALM, APE_BUDGET seconds)"""
 import json, os, sys, time, urllib.request, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
-adir = sys.argv[1]; t0 = time.time(); budget = float(os.environ.get('APE_BUDGET', '150') or 150)
+adir = sys.argv[1]; t0 = time.time(); budget = float(os.environ.get('APE_BUDGET', '150') or 150) or 3600   # 0 = no limit
 cfg = {}
 try: cfg = json.load(open(os.path.join(adir, 'config.json'), encoding='utf-8'))
 except Exception: pass

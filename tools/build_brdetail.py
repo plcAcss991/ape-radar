@@ -6,7 +6,7 @@ Env: APE_BUDGET (s, default 150), APE_DAYS (only replays newer than this many da
 import glob, json, os, re, shutil, subprocess, sys, time
 t0 = time.time()
 adir, game, rdirs = sys.argv[1], sys.argv[2], sys.argv[3:]
-budget = float(os.environ.get('APE_BUDGET', '150') or 150)
+budget = float(os.environ.get('APE_BUDGET', '150') or 150) or 3600   # 0 = no limit
 days = float(os.environ.get('APE_DAYS', '30') or 30)
 if os.name == 'nt':                                   # Windows: run tools/wtk/replayshark.exe in place
     binp = os.path.join(adir, 'tools', 'wtk', 'replayshark.exe')
