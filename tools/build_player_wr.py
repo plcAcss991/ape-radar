@@ -5,6 +5,9 @@ import json, os, sys, time, urllib.request, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 adir = sys.argv[1]
 APP = os.environ.get('APE_APP_ID') or ''
+REALM = os.environ.get('APE_REALM', 'asia')
+if REALM == 'cn':                      # 国服：走 360 Vortex，不需要 application_id
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 budget = float(os.environ.get('APE_BUDGET', '0') or 0); t0 = time.time()
 cp = os.path.join(adir, 'data', 'player_wr.json')
 cache = json.load(open(cp, encoding='utf-8')) if os.path.exists(cp) else {}
@@ -44,12 +47,25 @@ def chunk(batch):
             n = ids.get(aid); st = ((v or {}).get('statistics') or {}).get('pvp') or {}
             if n and st.get('battles'): out[n] = [st.get('wins', 0), st['battles']]
     return out
+def cn_chunk(batch):
+    """国服 Vortex：昵称搜索一次即带 pvp 统计，直接得到 [wins, battles]"""
+    import cn_vortex
+    out = {}
+    for n in batch:
+        try:
+            out[n] = cn_vortex.name_wr(n)
+        except Exception:
+            out[n] = [0, 0]
+        time.sleep(0.05)
+    return out
+
 batches = [todo[i:i + 100] for i in range(0, len(todo), 100)]
 done = 0
+work_fn = cn_chunk if REALM == 'cn' else chunk
 with ThreadPoolExecutor(6) as ex:
     futs = []
     for b in batches:
-        futs.append(ex.submit(chunk, b))
+        futs.append(ex.submit(work_fn, b))
     for f in futs:
         if budget and time.time() - t0 > budget: break
         try: cache.update(f.result()); done += 1

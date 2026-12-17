@@ -535,7 +535,7 @@ html.snap .ptab[data-page="history"]{display:none!important}
 #histYearly .yd{fill:var(--enemy,#b5553a)}
 #histYearly .yw{font:11.5px var(--font-mono);fill:var(--enemy,#b5553a)}
 #histYearly .ytbl td,#histYearly .ytbl th{padding:4px 10px}
-.ptab[data-page="settings"]{display:none!important}
+/* SETTINGS 入口默认可见（原作者这里用 display:none 藏掉了）*/
 .view>.hud,.view .hud:first-child{justify-content:flex-start}
 .view .hud>.hud-meta{margin-left:auto}
 .hudset{font-family:var(--hud);font-size:12.5px;letter-spacing:.08em;color:var(--ink);text-decoration:none;padding-bottom:4px;white-space:nowrap}
@@ -1167,7 +1167,7 @@ html body{background:
       <fieldset>
         <legend>API</legend>
         <div class="f col"><label for="sAppId">application_id</label><input type="password" id="sAppId" autocomplete="off" spellcheck="false"></div>
-        <div class="f"><label for="sServer">Server</label><select id="sServer"><option value="asia">ASIA</option><option value="eu">EU</option><option value="na">NA</option></select></div>
+        <div class="f"><label for="sServer">Server</label><select id="sServer"><option value="asia">ASIA</option><option value="eu">EU</option><option value="na">NA</option><option value="cn">CN (国服)</option></select></div>
         <div class="f"><label for="sPoll">Poll interval (s)</label><input type="number" id="sPoll" min="1" max="30" step="1"></div>
         <div class="f"><label for="sRetry">Retries on error</label><input type="number" id="sRetry" min="0" max="5" step="1"></div>
         <div class="row"><button class="btn" id="btnTestApi">TEST</button><span class="small" id="apiTest"></span></div>
@@ -1312,6 +1312,12 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const HOST = {asia:"asia", eu:"eu", na:"com"};
+/* ---- 可选：国服适配。Server 选 CN 时请求走本地代理，不选 CN 时完全是原版逻辑 ---- */
+const CN_PROXY = "http://127.0.0.1:8766/wows/";   // tools/cn_proxy.py 把 360 Vortex 翻成 WG 形状
+const API_BASE = {asia:"https://api.worldofwarships.asia/wows/", eu:"https://api.worldofwarships.eu/wows/",
+                  na:"https://api.worldofwarships.com/wows/", cn:CN_PROXY};
+const apiBase = () => API_BASE[S.server] || API_BASE.asia;
+const noApp = () => S.server !== "cn" && !S.appId.trim();   // 只有国服不需要 application_id
 const WATCH_KEY = {asia:"ASIA", eu:"EU", na:"NA"};
 const TYPE_ABBR = {AirCarrier:"CV", Battleship:"BB", Cruiser:"CA", Destroyer:"DD", Submarine:"SS"};
 const TYPE_ORDER = {AirCarrier:0, Battleship:1, Cruiser:2, Destroyer:3, Submarine:4};
@@ -1399,8 +1405,8 @@ async function slot(){
   }
 }
 async function api(path, params){
-  const u = new URL(`https://api.worldofwarships.${HOST[S.server]}/wows/${path}/`);
-  u.searchParams.set("application_id", S.appId.trim());
+  const u = new URL(apiBase() + path + "/");
+  if (S.server !== "cn") u.searchParams.set("application_id", S.appId.trim());
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   let lastErr;
   for (let i = 0; i <= S.retry; i++){
@@ -1473,7 +1479,7 @@ let SHIPX = null;
 async function shipsExtra(){ if (!SHIPX){ SHIPX = (await IDB.get("shipx")) || {}; Object.assign(SHIPS, SHIPX); } return SHIPX; }
 async function fillUnknownShips(ids){
   await shipsExtra();
-  const miss = [...new Set(ids.map(String))].filter(id => id && !SHIPS[id] && /^\d+$/.test(id)); if (!miss.length || !S.appId.trim()) return false;
+  const miss = [...new Set(ids.map(String))].filter(id => id && !SHIPS[id] && /^\d+$/.test(id)); if (!miss.length || noApp()) return false;
   try{
     const [en, zh] = await Promise.all(["en", "zh-cn"].map(l => api("encyclopedia/ships", {ship_id: miss.join(","), language: l, fields: "name,tier,type,nation"})));
     let n = 0;
@@ -1501,7 +1507,7 @@ async function loadArena(info){
   renderMeta(); render();
   fillUnknownShips(players.map(p => p.shipId)).then(ok => { if (ok && BATTLE && BATTLE.players === players){ players.forEach(p => { if (!p.ship_) p.ship_ = shipInfo(p.shipId); }); render(); } });
   $("#btnReload").disabled = false;
-  if (!S.appId.trim()){ setStatus("application_id not set", ""); players.forEach(p => p.loading = false); render(); $("#setupNotice").hidden = false; return; }
+  if (noApp()){ setStatus("application_id not set", ""); players.forEach(p => p.loading = false); render(); $("#setupNotice").hidden = false; return; }
   setStatus("Fetching stats…", "busy");
   try{
     const humans = players.filter(p => !p.bot);
@@ -1514,6 +1520,7 @@ async function loadArena(info){
     }
     if (my !== runId) return;
     humans.forEach(p => { p.accountId = idMap[p.name.toLowerCase()] || null; if (!p.accountId){ p.loading = false; p.error = "not found"; } });
+    if (!S.profileId){ const me = humans.find(p => p.rel === 0 && p.accountId); if (me){ S.profileId = me.accountId; S.profileName = me.name; saveS(); } }
     const ids = humans.filter(p => p.accountId).map(p => p.accountId);
     // 2) account stats + clans
     const fields = ["hidden_profile","nickname"];
@@ -1875,7 +1882,7 @@ let MODES = null, MODES_AT = 0;
 async function renderSumModes(){
   const el = $("#sumModes"); if (!el) return;
   if (SNAP){ el.innerHTML = ""; return; }
-  if (!S.appId.trim() || !S.profileId){ el.innerHTML = ""; return; }
+  if (noApp() || !S.profileId){ el.innerHTML = ""; return; }
   if (!MODES || Date.now() - MODES_AT > 3600e3){
     try{
       const [a, c] = await Promise.all([api("account/info", {account_id: S.profileId, extra: "statistics.rank_solo,statistics.pve,statistics.oper_solo,statistics.oper_div", fields: "statistics.pvp,statistics.rank_solo,statistics.pve,statistics.oper_solo,statistics.oper_div"}),
@@ -1899,15 +1906,28 @@ async function launcherInit(){
   try{ LAUNCHER = await fetch("/api/config").then(r => r.json()); }catch(e){ LAUNCHER = null; return; }
   if (!LAUNCHER || !LAUNCHER.launcher){ LAUNCHER = null; return; }
   const fs = $("#launcherFs"); if (fs) fs.hidden = false;
-  if (!LAUNCHER.app_id || !LAUNCHER.player) openSetup();
+  if (!BATTLE) setStatus("Launcher active · waiting for a battle", "");
+  if ((!LAUNCHER.app_id && LAUNCHER.realm !== "cn") || !LAUNCHER.player) openSetup();
   else if (!S.appId.trim()){ S.appId = LAUNCHER.app_id; S.server = LAUNCHER.realm; if (LAUNCHER.account_id){ S.profileId = LAUNCHER.account_id; S.profileName = LAUNCHER.player; } saveS(); }
 }
+async function launcherArena(){
+  if (!LAUNCHER) return;
+  try{
+    const r = await fetch("/api/arena").then(x => x.json());
+    if (!r || !r.ok || !r.info || !Array.isArray(r.info.vehicles) || !r.info.vehicles.length) return;
+    const k = String(r.at || "") + "|" + r.info.vehicles.length + "|" + (r.info.mapName || "");
+    if (k === ARENA_KEY) return;
+    ARENA_KEY = k;
+    loadArena(r.info);
+  }catch(e){}
+}
+let ARENA_KEY = "";
 async function openSetup(){
   let det = []; try{ det = await fetch("/api/detect").then(r => r.json()); }catch(e){}
   const c = LAUNCHER || {}, g0 = c.game_dir || (det[0] && det[0].game_dir) || "", r0 = (c.replay_dirs && c.replay_dirs.length ? c.replay_dirs : det.map(d => d.replays).filter(Boolean)).join("\n");
   const m = document.createElement("div"); m.id = "setupModal";
   m.innerHTML = `<div class="smbox"><h3>SETUP</h3>
-    <label><span>Server</span><select id="suRealm">${["asia", "eu", "na"].map(k => `<option value="${k}"${(c.realm || "asia") === k ? " selected" : ""}>${k.toUpperCase()}</option>`).join("")}</select></label>
+    <label><span>Server</span><select id="suRealm">${["asia", "eu", "na", "cn"].map(k => `<option value="${k}"${(c.realm || "asia") === k ? " selected" : ""}>${k.toUpperCase()}</option>`).join("")}</select></label>
     <label><span>application_id</span><input id="suApp" value="${esc(c.app_id || "")}" spellcheck="false"></label>
     <p class="small"><span>Create a free one at</span> developers.wargaming.net <span>(type: Standalone). It stays on this PC.</span></p>
     <label><span>Player name</span><input id="suName" value="${esc(c.player || "")}" spellcheck="false"><button class="btn" id="suLook">FIND</button></label><p class="small" id="suAcc">${c.account_id ? "account " + c.account_id : ""}</p>
@@ -1968,6 +1988,7 @@ async function launcherUpdate(){
   setTimeout(tick, 1500);
 }
 setTimeout(launcherInit, 500);
+setTimeout(launcherArena, 1500); setInterval(launcherArena, 15000);
 setTimeout(() => { const b = $("#btnLUpdate"); if (!b) return; b.onclick = launcherUpdate; $("#btnLSetup").onclick = openSetup; $("#btnLMod").onclick = async () => { const r = await lpost("/api/install-mod"); toast(r.msg || "done"); }; }, 0);
 
 function radarAdvice(){
@@ -2233,7 +2254,7 @@ function applyTheme(){ document.documentElement.dataset.theme = "light"; }   // 
 function fillSettings(){
   for (const [sel, k, t] of BIND){ const el = $(sel); if (t === "bool") el.checked = !!S[k]; else el.value = S[k]; }
   $("#colChecks").innerHTML = COLS.filter(c => !c.fixed).map(c => `<label><input type="checkbox" data-col="${c.k}"${S.cols[c.k] ? " checked" : ""}>${c.label}</label>`).join("");
-  $("#setupNotice").hidden = !!S.appId.trim();
+  $("#setupNotice").hidden = !noApp();
 }
 for (const [sel, k, t] of BIND){
   $(sel).addEventListener(t === "str" && $(sel).tagName !== "SELECT" ? "input" : "change", e => {
@@ -2241,7 +2262,7 @@ for (const [sel, k, t] of BIND){
     const prevServer = S.server;
     S[k] = t === "bool" ? el.checked : t === "num" ? (el.value === "" ? DEF[k] : +el.value) : el.value;
     saveS(); applyTheme();
-    $("#setupNotice").hidden = !!S.appId.trim();
+    $("#setupNotice").hidden = !noApp();
     if (k === "server" && prevServer !== S.server && BATTLE) loadArena(BATTLE.info);
     else render();
   });
@@ -2573,9 +2594,20 @@ async function readLive(){
     for await (const [name, h] of bin.entries()){
       if (h.kind !== "directory" || !/^\d+$/.test(name)) continue;
       try{ let d = h; for (const seg of ["res_mods", "PnFMods", "ApeRadarLog"]) d = await d.getDirectoryHandle(seg);
-        const f = await (await d.getFileHandle("live.json")).getFile(); if (!best || f.lastModified > best.lastModified) best = f; }catch{}
+        const f = await (await d.getFileHandle("live.json")).getFile();
+        if (!best || f.lastModified > best.mtime){
+          best = {mtime: f.lastModified, f};
+          try{ const rf = await (await d.getFileHandle("last_result.json")).getFile(); best.res = {mtime: rf.lastModified, text: await rf.text()}; }catch{}
+        } }catch{}
     }
-    if (best && (!LIVE || best.lastModified !== LIVE.mtime)){ try{ LIVE = {mtime: best.lastModified, d: JSON.parse(await best.text())}; }catch{} }
+    if (best && (!LIVE || best.mtime !== LIVE.mtime)){
+      try{
+        const d = JSON.parse(await best.f.text());
+        let rd = null;
+        if (best.res){ try{ rd = JSON.parse(best.res.text); }catch{} }
+        LIVE = {mtime: best.mtime, d, res: rd ? {mtime: best.res.mtime, d: rd} : null};
+      }catch{}
+    }
   }catch{} finally{ liveBusy = false; }
   try{ renderLive(); }catch(e){ console.error(e); }
 }
@@ -2606,6 +2638,11 @@ function renderLive(){
   const sec = Math.max(0, (L.ended || L.t) - L.start), clock = `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
   const M = L.mine || {}, hpPct = M.max ? Math.max(0, Math.min(100, M.hp / M.max * 100)) : null;
   const myD = dealt(me), myR = got(me);
+  // 结算数据（last_result.json）属于本局时用它的总伤害，实时累加会漏算
+  const RS = (LIVE && LIVE.res && LIVE.res.d && LIVE.res.mtime >= (L.start || 0) * 1000) ? LIVE.res.d : null;
+  const resD = RS && RS.me && RS.me.damage_sum != null ? RS.me.damage_sum : null;
+  const shownD = (resD != null && L.ended) ? resD : myD;
+  const dmgTag = (resD != null && L.ended) ? `<span class="small" title="battle result total${resD !== myD ? " · live events: " + n(myD) : ""}">settled${resD !== myD ? " · live " + n(myD) : ""}</span>` : "";
   // by ammo type: shells and torpedoes from the shell events, the rest (fire, flooding, ramming, planes...) as the difference to the total
   const kinds = [...new Set(Object.keys(L.out || {}).concat(Object.keys(L.in || {})))], so = Object.values(L.out || {}).reduce((a, v) => a + v[0], 0), si_ = Object.values(L.in || {}).reduce((a, v) => a + v[0], 0);
   const arow = (lab, o, i) => `<tr><td class="l"><span>${lab}</span></td><td>${o ? n(o[0]) : "—"}</td><td>${o && o[1] != null ? o[1] : ""}</td><td class="sep">${i ? n(i[0]) : "—"}</td><td>${i && i[1] != null ? i[1] : ""}</td></tr>`;
@@ -2639,7 +2676,7 @@ function renderLive(){
           + drow("RAMMING AND OTHER", osum("out", "other"), null, osum("in", "other"), null, "damage without a shell event, from a ship that is not a carrier: ramming, mines and the like")
        : drow("OTHER", myD - so > 0 ? myD - so : 0, null, myR - si_ > 0 ? myR - si_ : 0, null, "OTHER (FIRE, FLOODING, PLANES…)"));
   el.innerHTML = `<div class="pcard" style="margin:0 0 10px"><h3>LIVE <span class="sub">${L.ended ? "<span>battle over</span>" : "<span>in battle · from the ApeRadarLog mod</span>"} · ${clock}</span></h3>
-    <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;margin:0 0 6px"><span><span>DAMAGE DEALT</span> <b style="font-size:20px">${n(myD)}</b></span><span><span>DAMAGE TAKEN</span> <b style="font-size:20px">${n(myR)}</b></span>${M.burn ? '<b style="color:#D7261E"><span>ON FIRE</span></b>' : ""}${M.flood ? '<b style="color:#1F6FD7"><span>FLOODING</span></b>' : ""}</div>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;margin:0 0 6px"><span><span>DAMAGE DEALT</span> <b style="font-size:20px">${n(shownD)}</b> ${dmgTag}</span><span><span>DAMAGE TAKEN</span> <b style="font-size:20px">${n(myR)}</b></span>${M.burn ? '<b style="color:#D7261E"><span>ON FIRE</span></b>' : ""}${M.flood ? '<b style="color:#1F6FD7"><span>FLOODING</span></b>' : ""}</div>
     <div style="display:flex;gap:6px 16px;flex-wrap:wrap;margin:0 0 8px">${kv(T_("KILLS"), kills)}${kv(T_("SHELL HITS"), hits)}${kv(T_("SHARE OF TEAM DAMAGE"), teamD ? Math.round(myD / teamD * 100) + "%" : "—")}${kv(T_("SPOTTED"), spots)}${RB[8] ? kv(T_("CITADELS"), RB[8]) : ""}${RB[6] ? kv(T_("FIRES"), RB[6]) : ""}${RB[7] ? kv(T_("FLOODS"), RB[7]) : ""}</div>
     ${hpPct != null ? `<div style="height:10px;background:var(--line,#DDE1E5);border-radius:5px;overflow:hidden;margin:0 0 4px"><i style="display:block;height:100%;width:${hpPct.toFixed(1)}%;background:${hpPct > 50 ? "#318000" : hpPct > 25 ? "#E8A400" : "#D7261E"}"></i></div><div class="small" style="margin:0 0 8px">HP ${n(M.hp)} / ${n(M.max)} (${Math.round(hpPct)}%)${M.regen ? ` · <span>can heal back</span> ${n(M.regen)}` : ""}</div>` : ""}
     <div style="overflow-x:auto"><table class="ptbl svt" style="margin:0"><thead><tr><th class="l"></th><th>DEALT</th><th>HITS</th><th class="sep">TAKEN</th><th>HITS</th></tr></thead><tbody>${arows2}</tbody></table></div>
@@ -3536,7 +3573,7 @@ document.querySelectorAll("img[data-wiki]").forEach(i => { const v = (window.APE
 let SIL_PICK = Math.floor(Math.random() * 3), silBusy = false;
 function recentTop3(){ return (PROF && PROF.ships || []).filter(s => s.lt).sort((a, b) => b.lt - a.lt).slice(0, 3).map(s => s.id); }
 async function ensureRecentSil(){
-  if (SNAP || typeof PROF === "undefined" || !PROF || silBusy || !S.appId.trim()) return;
+  if (SNAP || typeof PROF === "undefined" || !PROF || silBusy || noApp()) return;
   const ids = recentTop3(); if (!ids.length) return;
   const key = ids.join(",");
   if (PROF.recentSil && PROF.recentSil.key === key) return;
@@ -3582,8 +3619,8 @@ let SHIPIMG = {};
 let profBusy = false;
 const jstDay = (t = Date.now()) => new Date(t + 9*3600e3).toISOString().slice(0, 10);
 function lastJstMidnight(t = Date.now()){ const d = new Date(t + 9*3600e3); d.setUTCHours(0, 0, 0, 0); return d.getTime() - 9*3600e3; }
-function fmtDate(sec){ if (!sec) return "—"; const d = new Date(sec*1000 + 9*3600e3); return d.toISOString().slice(0, 10).replace(/-/g, "/"); }
-function fmtDT(ms){ if (!ms) return "—"; const d = new Date(ms + 9*3600e3); return d.toISOString().slice(0, 16).replace("T", " ").replace(/-/g, "/"); }
+function fmtDate(sec){ if (!sec) return "—"; const d = new Date((typeof sec === "string" ? Date.parse(sec) : sec*1000) + 9*3600e3); return isNaN(d) ? "—" : d.toISOString().slice(0, 10).replace(/-/g, "/"); }
+function fmtDT(ms){ if (!ms) return "—"; const d = new Date((typeof ms === "string" ? Date.parse(ms) : ms) + 9*3600e3); return isNaN(d) ? "—" : d.toISOString().slice(0, 16).replace("T", " ").replace(/-/g, "/"); }
 
 let SHIPMED = {}, SHIPMETA = {};
 async function loadShipImages(force){
@@ -3592,7 +3629,7 @@ async function loadShipImages(force){
   const map = {}, med = {}, meta = {};
   let page = 1, total = 1, tries = 0, full = true;
   do {
-    const u = new URL(`https://api.worldofwarships.${HOST[S.server]}/wows/encyclopedia/ships/`);
+    const u = new URL(apiBase() + "encyclopedia/ships/");
     u.searchParams.set("application_id", S.appId.trim()); u.searchParams.set("fields", "images.small,images.medium,is_premium,is_special"); u.searchParams.set("page_no", page);
     await slot();
     let j = null; try{ j = await (await fetch(u)).json(); }catch(e){}
@@ -3609,7 +3646,7 @@ async function loadShipImages(force){
 
 async function fetchProfile(reason){
   if (SNAP) return;
-  if (profBusy || !S.appId.trim() || !S.profileId) return;
+  if (profBusy || noApp() || !S.profileId) return;
   profBusy = true; renderProfileMeta("updating…");
   try{
     const id = String(S.profileId);
@@ -3761,7 +3798,7 @@ function shipList(){
 /* ================= BADGES page ================= */
 function renderBadges(){
   const root = $("#badgeRoot");
-  if (!PROF){ root.innerHTML = `<div class="pcard">${S.appId.trim() ? "Loading your ship stats…" : "Set application_id in SETTINGS → API first."}</div>`; if (S.appId.trim()) fetchProfile("open"); return; }
+  if (!PROF){ root.innerHTML = `<div class="pcard">${noApp() ? "Set application_id in SETTINGS → API first." : "Loading your ship stats…"}</div>`; if (!noApp()) fetchProfile("open"); return; }
   const w = WN();
   const ships = shipRows().filter(s => s.tier >= 5);
   const g = BADGE_GROUPS.find(x => x.id === BADGE_VIEW.g) || BADGE_GROUPS[0];
@@ -3981,9 +4018,10 @@ function heroShip(){
 function renderProfile(){
   renderProfileMeta();
   const root = $("#profRoot");
-  if (!PROF){ root.innerHTML = `<div class="pcard">${S.appId.trim() ? "Loading profile…" : "Set application_id in SETTINGS → API first."}</div>`; if (S.appId.trim()) fetchProfile("open"); return; }
+  if (!PROF){ root.innerHTML = `<div class="pcard">${noApp() ? "Set application_id in SETTINGS → API first." : "Loading profile…"}</div>`; if (!noApp()) fetchProfile("open"); return; }
   if (PROF.hidden || !PROF.pvp){ root.innerHTML = '<div class="pcard">This profile is hidden.</div>'; return; }
   const p = PROF.pvp, list = shipList();
+  for (const k of ["battles","wins","losses","draws","damage_dealt","frags","xp","survived_battles","ships_spotted","damage_scouting","planes_killed","max_damage_dealt","max_frags_battle","max_xp","max_ships_spotted","max_planes_killed","max_damage_scouting","max_total_agro"]) if (p[k] == null) p[k] = 0;
   const all = aggregate(PROF.ships);
   const kd = p.battles - p.survived_battles > 0 ? p.frags / (p.battles - p.survived_battles) : null;
   const w = WN();
@@ -4133,7 +4171,7 @@ function shipCard(s){
 let SH_LIM = 60;   // ship cards drawn so far
 function renderShips(){
   const root = $("#shipsRoot");
-  if (!PROF){ root.innerHTML = `<div class="pcard">${S.appId.trim() ? "Loading your ship stats…" : "Set application_id in SETTINGS → GENERAL → API first."}</div>`; if (S.appId.trim()) fetchProfile("open"); return; }
+  if (!PROF){ root.innerHTML = `<div class="pcard">${noApp() ? "Set application_id in SETTINGS → GENERAL → API first." : "Loading your ship stats…"}</div>`; if (!noApp()) fetchProfile("open"); return; }
   SV_DRAFT = null; SV.open = false; SV.premium = false; if (![0, 1, 2, 3, 4].includes(SV.badge)) SV.badge = null;
   const played = shipRows(), pre = filterShips(played, SV), t5 = x => ((SHIPS[String(x.id)] || {}).tier || 0) >= 5, bf = x => SV.badge == null || (t5(x) && badgeOf(x.id) === SV.badge);   // efficiency badges exist from tier V up: E / 1 / 2 / 3 / none count tier V+ only (2026-12-14)
   const list = sortShips(pre.filter(bf));
@@ -4863,7 +4901,7 @@ function renderMine(){
   if (SVM.bs === "gap") SVM.bs = "gs";
   $("#serverRoot").innerHTML = "";
   profNav();
-  if (!PROF){ $("#mineRoot").innerHTML = '<div class="pcard">Loading your ship stats…</div>'; if (!SNAP && S.appId.trim()) fetchProfile("open"); return; }
+  if (!PROF){ $("#mineRoot").innerHTML = '<div class="pcard">Loading your ship stats…</div>'; if (!SNAP && !noApp()) fetchProfile("open"); return; }
   if (MINE.v !== "vs" && !window.APE_BUILDS){ $("#mineRoot").innerHTML = '<div class="notice"><b>No build data.</b></div>'; return; }
   ({vs: mineVs, badges: mineBadges, maps: svMaps})[MINE.v]();
 }
@@ -5131,6 +5169,7 @@ function openShipDetail(id){
     route(); return;
   }
   PROF = (await IDB.get("profile")) || null;
+  if (PROF && PROF.pvp && (PROF.pvp.losses == null || PROF.pvp.draws == null || PROF.pvp.xp == null)) PROF = null;   // 旧缓存缺字段：丢弃并重取
   { const ai = await IDB.get("achinfo"); if (ai && ai.map) ACHINFO = ai.map; }
   SNAPS = (await IDB.get("snaps")) || [];
   const c = await IDB.get("shipimg"); if (c && c.map){ SHIPIMG = c.map; SHIPMED = c.med || {}; SHIPMETA = c.meta || {}; }
@@ -5161,7 +5200,8 @@ renderIconRows();
 $("#prLegend").innerHTML = PR_COLORS.map((c, i) => `<span><i style="background:${c[1]}"></i>${i ? PR_COLORS[i-1][0] : 0}–${isFinite(c[0]) ? c[0] : ""} ${c[2]}</span>`).join("");
 scheduleResolve(3);
 applyTheme(); fillSettings(); renderWatchCount(); render();
-if (!S.appId.trim() && !location.hash) location.hash = "settings";
+if (noApp() && !S.profileId && !location.hash) location.hash = "settings";
+if (S.server === "cn" && !S.profileId) fetch(apiBase() + "account/me/").then(r => r.json()).then(j => { const m = j && j.data; if (m && m.account_id && !S.profileId){ S.profileId = m.account_id; S.profileName = m.nickname || S.profileName; saveS(); if (currentPage === "profile") fetchProfile("me"); } }).catch(() => {});
 
 // ---- tooltips for [data-tip]: one floating box kept inside the window (mouse hover, or tap on phones) ----
 (() => {

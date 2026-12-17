@@ -2,7 +2,7 @@
 Run:  python aperadar.py          (or the packaged ApeRadar.exe)
 Endpoints (localhost only): GET/POST /api/config, GET /api/detect, GET /api/lookup?name=, POST /api/update, GET /api/status, POST /api/install-mod
 Nothing is sent anywhere except the official Wargaming API (with the user's own application_id) and, if set, the ratings file URL."""
-import json, os, sys, threading, time, subprocess, glob, re, shutil, urllib.request, urllib.parse, webbrowser, runpy, string
+import json, os, sys, threading, time, subprocess, glob, re, shutil, urllib.request, urllib.parse, webbrowser, runpy, string, atexit, socket
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 import multiprocessing
@@ -23,6 +23,39 @@ def load_cfg():
     return c
 def save_cfg(c): json.dump(c, open(CFG_P, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 CFG = load_cfg()
+
+PROXY_P = os.path.join(T, 'cn_proxy.py')
+PROXY_PORT = 8766
+_PROXY = None
+
+
+def _port_open(p):
+    s = socket.socket()
+    s.settimeout(0.3)
+    try:
+        return s.connect_ex(('127.0.0.1', p)) == 0
+    finally:
+        s.close()
+
+
+def ensure_cn_proxy():
+    """国服：确保 8766 代理在跑；已在跑则复用。失败只提示，不阻塞页面。"""
+    global _PROXY
+    if str(CFG.get('realm') or '').lower() != 'cn' or _port_open(PROXY_PORT):
+        return
+    if not os.path.isfile(PROXY_P):
+        print('cn_proxy: not found, CN stats will be empty')
+        return
+    cmd = ([sys.executable, '--run', PROXY_P, str(PROXY_PORT)] if getattr(sys, 'frozen', False)
+           else [sys.executable, PROXY_P, str(PROXY_PORT)])
+    kw = {'creationflags': 0x08000000} if os.name == 'nt' else {}
+    try:
+        _PROXY = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, **kw)
+        atexit.register(lambda: _PROXY and _PROXY.poll() is None and _PROXY.terminate())
+        print('cn_proxy: started on', PROXY_PORT)
+    except Exception as e:
+        print('cn_proxy: failed', repr(e))
 STATE = {'running': False, 'step': '', 'log': [], 'done_at': None, 'error': None}
 def log(m):
     STATE['log'] = (STATE['log'] + [time.strftime('%H:%M:%S ') + m])[-80:]
@@ -102,6 +135,22 @@ def pipeline():
     finally:
         STATE.update(running=False, step='')
 
+def arena():
+    """current battle: newest tempArenaInfo.json from the game folder or the replay dirs"""
+    dirs = []
+    if CFG.get('game_dir'): dirs.append(os.path.join(CFG['game_dir'], 'replays'))
+    dirs += [d for d in (CFG.get('replay_dirs') or []) if os.path.isdir(d)]
+    best, mt = None, 0
+    for d in dirs:
+        p = os.path.join(d, 'tempArenaInfo.json')
+        try: t = os.path.getmtime(p)
+        except Exception: continue
+        if t > mt:
+            try: best = json.load(open(p, encoding='utf-8-sig')); mt = t
+            except Exception: pass
+    if not best: return {'ok': False, 'msg': 'no live battle file'}
+    return {'ok': True, 'at': mt, 'info': best}
+
 class H(SimpleHTTPRequestHandler):
     def __init__(s, *a, **k): super().__init__(*a, directory=ROOT, **k)
     def log_message(s, *a): pass
@@ -116,6 +165,7 @@ class H(SimpleHTTPRequestHandler):
         if u.path == '/api/config': return s._j(dict(CFG, launcher=1, root=ROOT))
         if u.path == '/api/detect': return s._j(detect())
         if u.path == '/api/status': return s._j(STATE)
+        if u.path == '/api/arena': return s._j(arena())
         if u.path == '/api/lookup':
             try:
                 d = wg('account/list', search=(q.get('name') or [''])[0], type='exact').get('data') or []
@@ -156,6 +206,7 @@ if __name__ == '__main__':
     srv = ThreadingHTTPServer(('127.0.0.1', port), H)
     url = 'http://127.0.0.1:%d/ApeRadar-Web.html' % port
     print('APE RADAR running at', url, '(close this window to stop)')
+    ensure_cn_proxy()
     if CFG.get('auto_update_on_start') and CFG.get('app_id'): threading.Thread(target=pipeline, daemon=True).start()
     threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     srv.serve_forever()

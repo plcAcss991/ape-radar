@@ -1,5 +1,7 @@
 # APE RADAR
 
+> 配置、启动与国服说明见 [SETUP.md](SETUP.md)。国服比亚服多一层本地代理（8766），原因写在 SETUP.md 第 4.1 节。
+
 A World of Warships stats page that runs on your own PC: pre-battle radar of both teams, live in-battle numbers (with the ApeRadarLog mod),
 your history and statistics read from **your own replays**, ship ratings, builds and matchmaking analysis.
 

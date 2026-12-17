@@ -42,6 +42,7 @@ try:
 except Exception as e: print('icons not copied:', e)
 for f in ('extract_assets.py', 'rpx.py', 'build_replay_import.py', 'build_player_wr.py', 'fill_noresult.py', 'build_brdetail.py', 'build_replay_stats.py', 'build_matchup.py',
           'build_mm_stats.py', 'build_mm_fair.py', 'build_prebattle.py', 'build_ranked.py', 'build_player_ids.py', 'build_builds.py', 'launcher/aperadar.py', 'mod/ApeRadarLog/Main.py', 'release/make_release.py',
+          'cn_vortex.py', 'cn_proxy.py', 'analyze_daily.py',
           'work/ship_names_en.json', 'work/clones.json', 'work/hybrid_ships.json', 'work/ship_premium.json'):
     put('tools/' + f)
 # wows-toolkit (MIT, Lander Brandt): replayshark + minimap renderer for Windows, with its LICENSE and third-party notices.
@@ -54,6 +55,7 @@ if os.path.isdir(TP):
         os.makedirs(os.path.join(OUT, 'third_party', 'wows-toolkit'), exist_ok=True)
         shutil.copy(os.path.join(TP, f), os.path.join(OUT, 'third_party', 'wows-toolkit', f))
 put('config.example.json', json.dumps({'app_id': '', 'realm': 'asia', 'player': '', 'account_id': None, 'game_dir': '', 'replay_dirs': [], 'ratings_url': '', 'port': 8765, 'auto_update_on_start': False}, indent=1))
+put('SETUP.md')
 put('requirements.txt', 'pycryptodome\n')
 put('.gitignore', 'config.json\ndata/*\n!data/lang.js\n!data/wg_names.js\n!data/server_ships.json\n!data/badge_lines.json\n!data/wn.js\n!data/ship_changes.json\ntools/wtk/*.exe\ntools/wtk/constants_*\n__pycache__/\ndist/\nbuild/\n*.spec\n')
 put('LICENSE', 'MIT License\n\nCopyright (c) 2026 APE RADAR contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n\nWorld of Warships and related names are trademarks of Wargaming. This project is not affiliated with or endorsed by Wargaming.\n')

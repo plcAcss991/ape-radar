@@ -37,6 +37,15 @@ def _log(msg):
 		pass
 
 
+def _w(name, data):
+	"""写 mod 目录（只写本地，不再镜像）"""
+	try:
+		with open(name, 'wb') as f:
+			f.write(data)
+	except Exception as e:
+		_log('write ' + str(name) + ' ' + repr(e))
+
+
 def _safe(o, d=0):
 	if d > 5:
 		return None
@@ -268,8 +277,7 @@ class Live(object):
 				'oth': dict((side, dict((str(k), dict((kk, int(vv)) for kk, vv in b.items())) for k, b in t.items())) for side, t in self.oth.items()),
 				'hp': dict((str(k), v) for k, v in self.hp.items()),
 			}
-			with open(LIVE, 'wb') as f:
-				f.write(utils.jsonEncode(out))
+			_w(LIVE, utils.jsonEncode(out))
 		except Exception as e:
 			if self.ok:
 				_log('live ' + repr(e))
@@ -325,8 +333,7 @@ class ApeRadarLog:
 						old = [x for x in f.read().split('\n') if x.strip()]
 				old = (old + self.q)[-QKEEP:]
 				self.q = []
-				with open(QLOG, 'wb') as f:
-					f.write('\n'.join(old) + '\n')
+				_w(QLOG, '\n'.join(old) + '\n')
 		except Exception as e:
 			_log('qlog ' + repr(e))
 
@@ -359,11 +366,9 @@ class ApeRadarLog:
 				with open(LOG, 'rb') as f:
 					old = [x for x in f.read().split('\n') if x.strip()]
 			old = old[-(KEEP - 1):] + [line]
-			with open(LOG, 'wb') as f:
-				f.write('\n'.join(old) + '\n')
+			_w(LOG, '\n'.join(old) + '\n')
 			# full dump of the latest result, for field discovery
-			with open('last_result.json', 'wb') as f:
-				f.write(utils.jsonEncode(_safe(res)))
+			_w('last_result.json', utils.jsonEncode(_safe(res)))
 		except Exception as e:
 			_log(repr(e))
 

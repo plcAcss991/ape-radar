@@ -26,6 +26,7 @@ jobs:
           xcopy /E /I tools pkg\ApeRadar\tools
           copy ApeRadar-Web.html pkg\ApeRadar\
           copy README.md pkg\ApeRadar\
+          copy SETUP.md pkg\ApeRadar\
           copy LICENSE pkg\ApeRadar\
           xcopy /E /I third_party pkg\ApeRadar\third_party
           copy config.example.json pkg\ApeRadar\
